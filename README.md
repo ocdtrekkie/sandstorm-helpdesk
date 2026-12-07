@@ -320,3 +320,27 @@ tests/test_update_012.py adds 14 core and 7 Flask integration tests, bringing ex
 ## Sandstorm packaging
 
 The package template moves to appVersion 3 and marketing version 0.1.2. If you already generated sandstorm-pkgdef.capnp, increment those fields manually, preserve your app ID and permission ordering, rebuild, and test the SPK.
+
+
+# Help Desk 0.1.3
+
+## CC'd users
+
+- Technicians and administrators can add or remove CCs from a ticket's new CC panel, including on closed tickets. Candidates are people who have opened the help desk.
+- A CC'd user sees the ticket under My tickets, can read it and its images, and can comment and attach images while it is open, like a requester.
+- CC'd users cannot reopen tickets, edit tickets, or manage CCs. Ticket reopening stays limited to the requester (when the policy allows) and staff.
+- Changing a ticket's requester now CCs the original requester automatically instead of removing their access. If the new requester was CC'd, they are removed from the CC list because they are now the requester.
+- Staff CC'd on a ticket also see it under My tickets. CC changes are recorded in ticket history.
+- As before, the app cannot see another person's Sandstorm role. A CC'd person needs a role that includes creating tickets to see the ticket.
+
+## Database
+
+The schema code in `helpdesk/core.py` now defines a `ticket_cc` table. No migration is included. `payload/update_test_db.md` has a command for an existing test database.
+
+## Changed tests
+
+Three assertions in `tests/test_update_012.py` expected a replaced requester to lose access and now expect them to keep it as a CC. The updater edits those lines. `tests/test_update_013.py` adds 16 core and 7 Flask integration tests.
+
+## Sandstorm packaging
+
+The package template version is incremented and the marketing version set to 0.1.3. Update an already generated package definition the same way, keeping the app ID and permission ordering.

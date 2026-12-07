@@ -146,8 +146,8 @@ def create_app(config=None):
             core.require(g.actor,'viewAllTickets')
         conditions,params = [],[]
         if scope == 'mine':
-            conditions.append('t.requester_id=?')
-            params.append(g.actor.id)
+            conditions.append('(t.requester_id=? OR EXISTS(SELECT 1 FROM ticket_cc cc WHERE cc.ticket_id=t.id AND cc.user_id=?))')
+            params.extend([g.actor.id,g.actor.id])
         status = request.args.get('status',core.default_ticket_status(g.actor,scope))
         if status:
             if status not in ('open','closed'):
@@ -212,6 +212,7 @@ def create_app(config=None):
         return render_template('ticket.html',ticket=t,comments=comments,images=images,events=events,
                                can_comment=g.actor.can_comment(t),
                                can_reopen=g.actor.can_reopen(t,core.reopen_allowed(db())),
+                               cc=core.list_cc(db(),t),cc_candidates=core.cc_candidates(db(),g.actor,t),
                                requesters=core.requester_choices(db(),g.actor),
                                categories=categories,priorities=priorities)
 
@@ -229,6 +230,18 @@ def create_app(config=None):
     def status(tid):
         core.change_status(db(),g.actor,tid,request.form.get('status'))
         flash('Ticket status updated.')
+        return redirect(url_for('ticket_detail',tid=tid),code=303)
+
+    @app.post('/tickets/<int:tid>/cc')
+    def add_cc(tid):
+        changed = core.add_cc(db(),g.actor,tid,request.form.get('user'))
+        flash('Added to CC.' if changed else 'That person is already CC\'d.')
+        return redirect(url_for('ticket_detail',tid=tid),code=303)
+
+    @app.post('/tickets/<int:tid>/cc/remove')
+    def remove_cc(tid):
+        changed = core.remove_cc(db(),g.actor,tid,request.form.get('user'))
+        flash('Removed from CC.' if changed else 'That person was not CC\'d.')
         return redirect(url_for('ticket_detail',tid=tid),code=303)
 
     @app.post('/tickets/<int:tid>/edit')

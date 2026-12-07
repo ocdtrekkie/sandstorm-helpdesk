@@ -23,4 +23,9 @@
 <label for="edit-priority">Priority</label><select id="edit-priority" name="priority">{% for p in priorities if p.active or p.id == ticket.priority_id %}<option value="{{ p.id }}" {% if p.id == ticket.priority_id %}selected{% endif %}>{{ p.name }}{{ ' (inactive)' if not p.active else '' }}</option>{% endfor %}</select>
 <p class="hint">Works on open and closed tickets. Changing the requester immediately changes who can see the ticket as its owner.</p>
 <button class="secondary">Save changes</button></form>{% endif %}
+<div class="panel"><h2>CC</h2>
+{% if cc %}<ul class="cc-list">{% for u in cc %}<li>{{ u.name }}{% if actor.has('manageTickets') %}<form method="post" action="{{ url_for('remove_cc',tid=ticket.id) }}">{{ csrf() }}<input type="hidden" name="user" value="{{ u.id }}"><button class="secondary" aria-label="Remove {{ u.name }} from CC">Remove</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="hint">No one is CC'd.</p>{% endif %}
+{% if actor.has('manageTickets') %}{% if cc_candidates %}<form method="post" action="{{ url_for('add_cc',tid=ticket.id) }}" class="stack">{{ csrf() }}<label for="cc-user">Add CC</label><select id="cc-user" name="user">{% for r in cc_candidates %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}</select><button class="secondary">Add to CC</button></form>{% else %}<p class="hint">Everyone who has opened this help desk already has access.</p>{% endif %}{% endif %}
+<p class="hint">CC'd people see this ticket under My tickets and can comment and attach images while it is open. They cannot reopen it.</p>
+</div>
 </aside></div>{% endblock %}

@@ -41,12 +41,16 @@ class Actor:
     def owns(self, ticket):
         return self.id == ticket['requester_id']
 
+    def involved(self, ticket):
+        keys = ticket.keys() if hasattr(ticket, 'keys') else ()
+        return self.owns(ticket) or ('is_cc' in keys and bool(ticket['is_cc']))
+
     def can_view(self, ticket):
-        return self.has('viewAllTickets') or (self.has('createTickets') and self.owns(ticket))
+        return self.has('viewAllTickets') or (self.has('createTickets') and self.involved(ticket))
 
     def can_comment(self, ticket):
         return ticket['status'] == 'open' and self.can_view(ticket) and (
-            self.has('respondToTickets') or (self.has('createTickets') and self.owns(ticket)))
+            self.has('respondToTickets') or (self.has('createTickets') and self.involved(ticket)))
 
     def can_reopen(self, ticket, allowed):
         return ticket['status'] == 'closed' and self.can_view(ticket) and (
@@ -98,6 +102,13 @@ CREATE TABLE IF NOT EXISTS ticket_events(
  actor_id TEXT NOT NULL REFERENCES users(id),
  action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS events_ticket ON ticket_events(ticket_id,id);
+CREATE TABLE IF NOT EXISTS ticket_cc(
+ ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+ user_id TEXT NOT NULL REFERENCES users(id),
+ added_by TEXT NOT NULL REFERENCES users(id),
+ added_at TEXT NOT NULL,
+ PRIMARY KEY(ticket_id,user_id)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ticket_cc_user ON ticket_cc(user_id,ticket_id);
 """
 
 def now():
@@ -170,13 +181,13 @@ def require(actor, permission):
         raise Problem('You do not have permission to do that.', 403)
 
 def ticket(db, actor, ticket_id):
-    row = db.execute("""
-      SELECT t.*,u.name requester_name,c.name category,p.name priority
-      FROM tickets t JOIN users u ON u.id=t.requester_id
-      JOIN categories c ON c.id=t.category_id JOIN priorities p ON p.id=t.priority_id
-      WHERE t.id=?""", (ticket_id,)).fetchone()
+    row = db.execute('SELECT t.*,u.name requester_name,c.name category,p.name priority,'
+                     'EXISTS(SELECT 1 FROM ticket_cc cc WHERE cc.ticket_id=t.id AND cc.user_id=?) is_cc '
+                     'FROM tickets t JOIN users u ON u.id=t.requester_id '
+                     'JOIN categories c ON c.id=t.category_id JOIN priorities p ON p.id=t.priority_id '
+                     'WHERE t.id=?',(actor.id,ticket_id)).fetchone()
     if row is None or not actor.can_view(row):
-        raise Problem('Ticket not found.', 404)
+        raise Problem('Ticket not found.',404)
     return row
 
 def reopen_allowed(db):
@@ -444,7 +455,8 @@ def resolve_requester(db, actor, requester_id):
 
 
 def edit_ticket(db, actor, tid, subject, category, priority, requester_id=None):
-    """Technician/administrator edit; deliberately allowed for open and closed tickets."""
+    """Technician/administrator edit; allowed for open and closed tickets.
+    A replaced requester is CC'd automatically instead of losing access."""
     require(actor,'manageTickets')
     subject = text(subject,'Subject',200)
     cid = integer(category,'Category')
@@ -471,5 +483,61 @@ def edit_ticket(db, actor, tid, subject, category, priority, requester_id=None):
             return False
         db.execute('UPDATE tickets SET subject=?,category_id=?,priority_id=?,requester_id=?,updated_at=? WHERE id=?',
                    (subject,cid,pid,rid,now(),tid))
+        if rid != t['requester_id']:
+            was_cc = db.execute('DELETE FROM ticket_cc WHERE ticket_id=? AND user_id=?',(tid,rid)).rowcount > 0
+            db.execute('INSERT OR IGNORE INTO ticket_cc(ticket_id,user_id,added_by,added_at) VALUES(?,?,?,?)',
+                       (tid,t['requester_id'],actor.id,now()))
+            changes['cc'] = {'added':[{'id':t['requester_id'],'name':t['requester_name']}]}
+            if was_cc:
+                changes['cc']['removed'] = [{'id':rid,'name':_user_name(db,rid)}]
         event(db,actor,'edited',tid,changes=changes)
+    return True
+# Help desk 0.1.3: CC'd users.
+def list_cc(db, t):
+    return db.execute('SELECT u.id,u.name FROM ticket_cc cc JOIN users u ON u.id=cc.user_id '
+                      'WHERE cc.ticket_id=? ORDER BY u.name COLLATE NOCASE,u.id',(t['id'],)).fetchall()
+
+
+def cc_candidates(db, actor, t):
+    taken = {row['id'] for row in list_cc(db,t)} | {t['requester_id']}
+    return [row for row in requester_choices(db,actor) if row['id'] not in taken]
+
+
+def _cc_user(db, user_id):
+    if not isinstance(user_id,str) or not user_id or len(user_id) > 256:
+        raise Problem('Select a valid person.')
+    row = db.execute('SELECT id,name FROM users WHERE id=?',(user_id,)).fetchone()
+    if row is None:
+        raise Problem('Select a person who has opened this help desk.')
+    return row
+
+
+def add_cc(db, actor, tid, user_id):
+    """Add a CC on an open or closed ticket. Returns False if already CC'd."""
+    require(actor,'manageTickets')
+    with transaction(db):
+        t = ticket(db,actor,tid)
+        person = _cc_user(db,user_id)
+        if person['id'] == t['requester_id']:
+            raise Problem('The requester already has access to this ticket.')
+        remember(db,actor)
+        cur = db.execute('INSERT OR IGNORE INTO ticket_cc(ticket_id,user_id,added_by,added_at) VALUES(?,?,?,?)',
+                         (tid,person['id'],actor.id,now()))
+        if cur.rowcount == 0:
+            return False
+        event(db,actor,'cc_added',tid,user={'id':person['id'],'name':person['name']})
+    return True
+
+
+def remove_cc(db, actor, tid, user_id):
+    """Remove a CC. Returns False if the person was not CC'd."""
+    require(actor,'manageTickets')
+    with transaction(db):
+        ticket(db,actor,tid)
+        person = _cc_user(db,user_id)
+        remember(db,actor)
+        cur = db.execute('DELETE FROM ticket_cc WHERE ticket_id=? AND user_id=?',(tid,person['id']))
+        if cur.rowcount == 0:
+            return False
+        event(db,actor,'cc_removed',tid,user={'id':person['id'],'name':person['name']})
     return True

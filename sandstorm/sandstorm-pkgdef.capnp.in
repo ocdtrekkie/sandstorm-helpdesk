@@ -7,8 +7,8 @@ const pkgdef :Spk.PackageDefinition = (
   id = "@@APP_ID@@",
   manifest = (
     appTitle = (defaultText = "Sandstorm Help Desk"),
-    appVersion = 3,
-    appMarketingVersion = (defaultText = "0.1.2"),
+    appVersion = 4,
+    appMarketingVersion = (defaultText = "0.1.3"),
     actions = [(nounPhrase = (defaultText = "help desk"), command = .helpdeskCommand)],
     continueCommand = .helpdeskCommand,
     metadata = (

@@ -23,10 +23,10 @@ class UpdateCoreTests(CoreTests):
         c.touch_user(self.db, self.other)
         c.edit_ticket(self.db, self.tech, self.tid, 'A test ticket', 1, 2, 'other')
         self.assertEqual(c.ticket(self.db, self.other, self.tid)['requester_id'], 'other')
-        self.assert_problem(404, c.ticket, self.db, self.owner, self.tid)
+        self.assertEqual(c.ticket(self.db, self.owner, self.tid)['id'], self.tid)  # now CC'd
         self.closed()
         c.set_reopen(self.db, self.admin, True)
-        self.assert_problem(404, c.change_status, self.db, self.owner, self.tid, 'open')
+        self.assert_problem(403, c.change_status, self.db, self.owner, self.tid, 'open')
         c.change_status(self.db, self.other, self.tid, 'open')
 
     def test_012_requester_can_be_changed_on_closed_ticket(self):
@@ -126,7 +126,7 @@ class UpdateWebTests(WebTests):
         response = self.post(f'/tickets/{self.tid}/edit', self.tech,
                              {'subject': 'Moved', 'category': '1', 'priority': '2', 'requester': 'other'})
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(self.client.get(f'/tickets/{self.tid}', headers=self.owner).status_code, 404)
+        self.assertEqual(self.client.get(f'/tickets/{self.tid}', headers=self.owner).status_code, 200)
         page = self.client.get(f'/tickets/{self.tid}', headers=self.other)
         self.assertEqual(page.status_code, 200)
         self.assertIn(b'Moved', page.data)
