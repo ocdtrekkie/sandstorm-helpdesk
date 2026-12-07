@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t">
+  <title id="t">Sandstorm Help Desk</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f7bd0"/>
+      <stop offset="1" stop-color="#14447f"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <path d="M0 98 C28 84 52 108 80 94 C100 84 114 88 128 94 V100 a28 28 0 0 1 -28 28 H28 A28 28 0 0 1 0 100 Z" fill="#e9b44c" opacity=".9"/>
+  <path d="M0 110 C30 100 56 120 86 108 C104 101 118 104 128 108 V100 a28 28 0 0 1 -28 28 H28 A28 28 0 0 1 0 100 Z" fill="#d49a2f" opacity=".9"/>
+  <path d="M30 28 H98 a6 6 0 0 1 6 6 V50 a10 10 0 0 0 0 20 V86 a6 6 0 0 1 -6 6 H30 a6 6 0 0 1 -6 -6 V70 a10 10 0 0 0 0 -20 V34 a6 6 0 0 1 6 -6 Z" fill="#ffffff"/>
+  <path d="M78 30 V90" stroke="#9db6d3" stroke-width="3" stroke-dasharray="5 5" fill="none"/>
+  <path d="M38 60 L50 72 L68 47" stroke="#1a8a5a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="91" cy="50" r="3.5" fill="#14447f"/>
+  <circle cx="91" cy="70" r="3.5" fill="#14447f"/>
+</svg>
