@@ -291,3 +291,32 @@ See the update bundle's VALIDATION.md for checks actually executed while prepari
 ## Sandstorm packaging
 
 The package template is updated to numeric appVersion 2 and marketing version 0.1.1. If you already generated sandstorm-pkgdef.capnp, manually increment its numeric appVersion beyond your last installed version, and set marketing version 0.1.1. Preserve your app ID/private key and permission/role ordering. Rebuild, install, and test the SPK using the original README instructions. Updating a source tree does not change an already installed grain.
+
+
+# Help Desk 0.1.2
+
+## Changes
+
+- The ticket sidebar's "Update classification" form is now **Edit ticket** for technicians and administrators. It edits subject, requester, category, and priority together.
+- Editing works on open and closed tickets and does not reopen a closed ticket. Comments and images remain blocked on closed tickets until reopened.
+- Technicians and administrators can choose a different requester when creating a ticket. The default remains themselves, and the ticket history records who created it on the requester's behalf.
+- Requesters and supervisors cannot edit tickets or set another requester, even by forging form fields.
+- Edits are recorded in ticket history with before/after values. Unchanged submissions are ignored.
+
+## Requester list
+
+Sandstorm does not give a grain a directory of everyone it was shared with. The app now records each identified person when they open the help desk, and staff can select those recorded people. Someone who has never opened it will not appear until they do. Display names are shown; duplicates get an ID suffix.
+
+Reassigning moves ownership: the old requester loses access (if their role only allows own tickets), the new requester gains it, and the reopen policy applies to the new owner. Existing comments stay attributed to their authors. Because the app cannot see another user's permissions, choose someone who has been given a role that can create tickets.
+
+## Compatibility
+
+No schema change and no data reset. Apply 0.1.1 first. Back up data and stop the app before updating; source backups are saved under .helpdesk-update-backups/. The updater validates all anchors and Python syntax before writing and rolls back handled write failures.
+
+## Tests
+
+tests/test_update_012.py adds 14 core and 7 Flask integration tests, bringing expected discovery to 95 with the earlier suites. Run python -m unittest discover -v with Flask installed and no skips.
+
+## Sandstorm packaging
+
+The package template moves to appVersion 3 and marketing version 0.1.2. If you already generated sandstorm-pkgdef.capnp, increment those fields manually, preserve your app ID and permission ordering, rebuild, and test the SPK.

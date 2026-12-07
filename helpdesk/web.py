@@ -80,6 +80,7 @@ def create_app(config=None):
                               if p.strip() in core.PERMISSIONS)
             actor = core.Actor(uid,name,perms)
         g.actor = actor
+        core.touch_user(db(),actor)
         if session.get('actor_id') != actor.id:
             session.clear()
             session['actor_id'] = actor.id
@@ -186,14 +187,16 @@ def create_app(config=None):
         if request.method == 'POST':
             try:
                 tid = core.create_ticket(db(),g.actor,request.form.get('subject',''),request.form.get('body',''),
-                                         request.form.get('category'),request.form.get('priority'),uploads())
+                                         request.form.get('category'),request.form.get('priority'),uploads(),
+                                         requester_id=request.form.get('requester') or None)
                 flash('Ticket created.')
                 return redirect(url_for('ticket_detail',tid=tid),code=303)
             except core.Problem as exc:
                 if exc.status != 400:
                     raise
                 error = str(exc)
-        return render_template('new.html',categories=categories,priorities=priorities,error=error),400 if error else 200
+        return render_template('new.html',categories=categories,priorities=priorities,error=error,
+                               requesters=core.requester_choices(db(),g.actor)),400 if error else 200
 
     @app.get('/tickets/<int:tid>')
     def ticket_detail(tid):
@@ -209,6 +212,7 @@ def create_app(config=None):
         return render_template('ticket.html',ticket=t,comments=comments,images=images,events=events,
                                can_comment=g.actor.can_comment(t),
                                can_reopen=g.actor.can_reopen(t,core.reopen_allowed(db())),
+                               requesters=core.requester_choices(db(),g.actor),
                                categories=categories,priorities=priorities)
 
     @app.post('/tickets/<int:tid>/comments')
@@ -227,10 +231,11 @@ def create_app(config=None):
         flash('Ticket status updated.')
         return redirect(url_for('ticket_detail',tid=tid),code=303)
 
-    @app.post('/tickets/<int:tid>/metadata')
-    def metadata(tid):
-        core.change_metadata(db(),g.actor,tid,request.form.get('category'),request.form.get('priority'))
-        flash('Category and priority updated.')
+    @app.post('/tickets/<int:tid>/edit')
+    def edit_ticket(tid):
+        changed = core.edit_ticket(db(),g.actor,tid,request.form.get('subject',''),request.form.get('category'),
+                                   request.form.get('priority'),request.form.get('requester'))
+        flash('Ticket updated.' if changed else 'No changes to save.')
         return redirect(url_for('ticket_detail',tid=tid),code=303)
 
     @app.get('/attachments/<int:aid>')

@@ -6,6 +6,9 @@
 <label for="subject">Subject</label><input id="subject" name="subject" maxlength="200" required value="{{ request.form.get('subject','') }}">
 <div class="columns"><label>Category<select name="category" required>{% for c in categories %}<option value="{{ c.id }}" {% if request.form.get('category') == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
 <label>Priority<select name="priority" required>{% for p in priorities %}<option value="{{ p.id }}" {% if request.form.get('priority') == p.id|string or (not request.form and p.name == 'Normal') %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label></div>
+{% if actor.has('manageTickets') %}<label for="requester">Requester</label>
+<select id="requester" name="requester">{% for r in requesters %}<option value="{{ r.id }}" {% if (request.form.get('requester') or actor.id) == r.id %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+<p class="hint">Create this ticket on behalf of someone else. They must have opened this help desk at least once to appear here.</p>{% endif %}
 {{ editor('description','Description',true,request.form.get('body','')) }}
 {{ upload('ticket-images') }}
 <div><button>Create ticket</button></div></form>{% endblock %}

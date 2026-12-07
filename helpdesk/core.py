@@ -240,7 +240,7 @@ def save_uploads(db, actor, ticket_id, comment_id, uploads):
           VALUES(?,?,?,?,?,?,?,?)""",
           (ticket_id,comment_id,actor.id,u.storage_key,u.name,u.mime,u.data,now()))
 
-def create_ticket(db, actor, subject, body, category, priority, files=()):
+def create_ticket(db, actor, subject, body, category, priority, files=(), requester_id=None):
     require(actor,'createTickets')
     subject = text(subject,'Subject',200)
     body = text(body,'Description',50000)
@@ -249,13 +249,16 @@ def create_ticket(db, actor, subject, body, category, priority, files=()):
         remember(db,actor)
         category = active_choice(db,'categories',category)
         priority = active_choice(db,'priorities',priority)
+        owner_id = resolve_requester(db,actor,requester_id)
         stamp = now()
-        cur = db.execute("""
-          INSERT INTO tickets(requester_id,subject,body,category_id,priority_id,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,?)""",(actor.id,subject,body,category,priority,stamp,stamp))
+        cur = db.execute('INSERT INTO tickets(requester_id,subject,body,category_id,priority_id,created_at,updated_at) '
+                         'VALUES(?,?,?,?,?,?,?)',(owner_id,subject,body,category,priority,stamp,stamp))
         tid = cur.lastrowid
         save_uploads(db,actor,tid,None,uploads)
-        event(db,actor,'created',tid)
+        if owner_id == actor.id:
+            event(db,actor,'created',tid)
+        else:
+            event(db,actor,'created',tid,on_behalf_of={'id':owner_id,'name':_user_name(db,owner_id)})
     return tid
 
 def add_comment(db, actor, tid, body, files=()):
@@ -394,3 +397,79 @@ def set_header_title(db, actor, value):
                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,))
         if previous != value:
             event(db, actor, 'header_title_changed', previous=previous, title=value)
+# Help desk 0.1.2: requester selection and full ticket editing.
+def _label(db, table, item_id):
+    if table not in ('categories','priorities'):
+        raise ValueError('Invalid table')
+    row = db.execute(f'SELECT name FROM {table} WHERE id=?',(item_id,)).fetchone()
+    return row['name'] if row else str(item_id)
+
+
+def _user_name(db, user_id):
+    row = db.execute('SELECT name FROM users WHERE id=?',(user_id,)).fetchone()
+    return row['name'] if row else user_id
+
+
+def touch_user(db, actor):
+    """Record anyone who opens the help desk so staff can later select them as a requester."""
+    row = db.execute('SELECT name FROM users WHERE id=?',(actor.id,)).fetchone()
+    if row is None or row['name'] != actor.name:
+        with transaction(db):
+            remember(db,actor)
+
+
+def requester_choices(db, actor):
+    if not actor.has('manageTickets'):
+        return []
+    rows = db.execute('SELECT id,name FROM users ORDER BY name COLLATE NOCASE,id').fetchall()
+    counts = {}
+    for row in rows:
+        key = row['name'].casefold()
+        counts[key] = counts.get(key,0) + 1
+    return [{'id':row['id'],'name':row['name'],
+             'label':row['name'] if counts[row['name'].casefold()] == 1 else f"{row['name']} ({row['id'][:8]})"}
+            for row in rows]
+
+
+def resolve_requester(db, actor, requester_id):
+    if requester_id in (None,'',actor.id):
+        return actor.id
+    require(actor,'manageTickets')
+    if not isinstance(requester_id,str) or len(requester_id) > 256:
+        raise Problem('Select a valid requester.')
+    row = db.execute('SELECT id FROM users WHERE id=?',(requester_id,)).fetchone()
+    if row is None:
+        raise Problem('Select a requester who has opened this help desk.')
+    return row['id']
+
+
+def edit_ticket(db, actor, tid, subject, category, priority, requester_id=None):
+    """Technician/administrator edit; deliberately allowed for open and closed tickets."""
+    require(actor,'manageTickets')
+    subject = text(subject,'Subject',200)
+    cid = integer(category,'Category')
+    pid = integer(priority,'Priority')
+    with transaction(db):
+        t = ticket(db,actor,tid)
+        if cid != t['category_id']:
+            active_choice(db,'categories',cid)
+        if pid != t['priority_id']:
+            active_choice(db,'priorities',pid)
+        remember(db,actor)
+        rid = t['requester_id'] if requester_id in (None,'') else resolve_requester(db,actor,requester_id)
+        changes = {}
+        if subject != t['subject']:
+            changes['subject'] = {'from':t['subject'],'to':subject}
+        if cid != t['category_id']:
+            changes['category'] = {'from':t['category'],'to':_label(db,'categories',cid)}
+        if pid != t['priority_id']:
+            changes['priority'] = {'from':t['priority'],'to':_label(db,'priorities',pid)}
+        if rid != t['requester_id']:
+            changes['requester'] = {'from':{'id':t['requester_id'],'name':t['requester_name']},
+                                    'to':{'id':rid,'name':_user_name(db,rid)}}
+        if not changes:
+            return False
+        db.execute('UPDATE tickets SET subject=?,category_id=?,priority_id=?,requester_id=?,updated_at=? WHERE id=?',
+                   (subject,cid,pid,rid,now(),tid))
+        event(db,actor,'edited',tid,changes=changes)
+    return True
